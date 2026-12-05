@@ -31,6 +31,15 @@ Activate this skill when:
 
 All resource strings live in `GetPluginResources()` inside the `{PluginName}Plugin.cs` file. Resources are installed via `_localizationService.AddOrUpdateLocaleResourceAsync(GetPluginResources())` during `InstallAsync()` and `UpdateAsync()`.
 
+**Key prefix depends on the plugin family:**
+
+| Plugin family | Admin-area strings | Everything else (public pages, API responses, background jobs, logs) |
+|---|---|---|
+| NopStation (`NopStation.Plugin.*`) | `Admin.NopStation.{PluginName}.*` | `NopStation.{PluginName}.*` |
+| Custom / `Nop.Plugin.*` | `Plugin.{PluginName}.*` | `Plugin.{PluginName}.*` |
+
+The examples below use the custom-plugin form. For a NopStation plugin, swap the prefix per the table: e.g. `Plugin.{PluginName}.Fields.Enabled` becomes `Admin.NopStation.{PluginName}.Fields.Enabled`, and the admin menu title becomes `Admin.NopStation.{PluginName}.Menu.Title`. Some existing NopStation plugins still use the legacy `Plugin.{PluginName}.*` scheme (see CLAUDE.md); follow whichever scheme the plugin already uses, and never mix the two within one plugin.
+
 ```csharp
 public IDictionary<string, string> GetPluginResources()
 {
@@ -63,10 +72,12 @@ Uninstall must clean up by prefix:
 ```csharp
 public override async Task UninstallAsync()
 {
-    await _localizationService.DeleteLocaleResourcesAsync("Plugin.{PluginName}");
+    await _localizationService.DeleteLocaleResourcesAsync("Plugin.{PluginName}.");
     await base.UninstallAsync();
 }
 ```
+
+Keep the trailing dot: `DeleteLocaleResourcesAsync` matches with a case-insensitive `StartsWith`, so `"Plugin.Foo"` would also delete `Plugin.FooBar.*`. A NopStation plugin deletes both of its prefixes (`Admin.NopStation.{PluginName}.` and `NopStation.{PluginName}.`), ideally held as constants in its defaults file.
 
 ### Step 2 — Bind to Models with `[NopResourceDisplayName]`
 
@@ -332,7 +343,7 @@ _Configure.{Section}.cshtml  → partial views: nop-label, nop-editor, validatio
 1. **NEVER hardcode user-facing text** — always use `@T()` in views or `_localizationService.GetResourceAsync()` in C# code.
 2. **NEVER hardcode log messages** — always resolve via `_localizationService.GetResourceAsync()` before passing to `_logger`.
 3. **ALWAYS define both label and hint** — every `[NopResourceDisplayName("key")]` must have a matching `"key.Hint"` resource.
-4. **ALWAYS use the plugin prefix** — resource keys must start with `Plugin.{PluginName}.` to avoid collisions and enable clean uninstall via `DeleteLocaleResourcesAsync("Plugin.{PluginName}")`.
+4. **ALWAYS use the plugin's prefix** — NopStation plugins: `Admin.NopStation.{PluginName}.` for admin-area strings and `NopStation.{PluginName}.` for everything else; custom plugins: `Plugin.{PluginName}.`. A NopStation plugin still on the legacy `Plugin.{PluginName}.` scheme keeps it until deliberately migrated. Prefixes avoid collisions and enable clean uninstall via `DeleteLocaleResourcesAsync` (with a trailing dot).
 5. **NEVER use `string.Empty` as a resource key** — every resource key must be meaningful and follow the naming convention.
 6. **ALWAYS use `.Text` in C# string contexts** — when assigning `T(...)` to a property like `Title` in `ColumnProperty`, use `T("...").Text`. In HTML markup use `@T("...")` directly.
 7. **ALWAYS use `string.Format()` for parameterized messages** — never use string interpolation (`$"..."`) with resource strings.
